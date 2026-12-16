@@ -1,0 +1,23 @@
+# 构建产物与二进制（发布包另行分发）
+*.zip
+*.exe
+*.dll
+*.pdb
+*.lnk
+
+# 便携 OCR 运行时（约 315MB，含 Python 3.13 + RapidOCR 模型 + 依赖）
+IDShot/ocr/
+
+# 运行期临时产物
+环境检测报告.txt
+__pycache__/
+*.pyc
+
+# IDE / 系统杂项
+.vs/
+.idea/
+Thumbs.db
+Desktop.ini
+
+# 本地工作区元数据
+.workbuddy/
