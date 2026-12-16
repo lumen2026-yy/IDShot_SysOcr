@@ -1,7 +1,4 @@
-    // ------------------------------------------------------------------
-    // 系统 OCR（Windows.Media.Ocr，经 WinRT 投影反射调用）
-    // 不依赖任何外部 OCR 引擎 / Python / 模型文件；需要系统已装 zh-Hans-CN 识别语言包
-    // ------------------------------------------------------------------
+    // 系统 OCR（Windows.Media.Ocr，WinRT 反射调用；需 zh-Hans-CN 语言包）
     class SysOcr : IDisposable
     {
         private object engine;
@@ -34,7 +31,7 @@
 
         public void Dispose() { }
 
-        // ---------------- WinRT 基础 ----------------
+        // WinRT 基础
 
         private static Type WinType(string fullName)
         {
@@ -142,7 +139,7 @@
                 object eng = null;
                 string tag = null;
 
-                // 1) 首选简体中文
+                // 1) zh-Hans-CN
                 try
                 {
                     object lang = Activator.CreateInstance(tLanguage, new object[] { "zh-Hans-CN" });
@@ -151,7 +148,7 @@
                 }
                 catch { }
 
-                // 2) 用户语言列表里如果有中文
+                // 2) 用户语言列表中的中文
                 if (eng == null)
                 {
                     try
@@ -167,7 +164,7 @@
                     catch { }
                 }
 
-                // 3) 任意可用的中文识别语言
+                // 3) 可用的中文识别语言
                 if (eng == null)
                 {
                     try
@@ -202,7 +199,7 @@
             }
         }
 
-        // ---------------- 识别 ----------------
+        // 识别
 
         public string Recognize(string imagePath, int timeoutMs)
         {
@@ -218,7 +215,7 @@
                     if (nm != null) return nm;
                     LogRows("sysocr no-name rows", rows);
 
-                    // 失败重试：二值化压低浅灰半透明水印（数字/字母水印常见），只保留深色印刷文字
+                    // 二值化后重试，压低浅灰水印
                     int[] thresholds = { 135, 110 };
                     foreach (int th in thresholds)
                     {
@@ -283,7 +280,7 @@
             return ReadRows(result);
         }
 
-        // 灰度二值化：亮度低于阈值的像素置黑，其余置白
+        // 灰度二值化
         private static string TryBinarize(string srcPath, int threshold)
         {
             Directory.CreateDirectory(Paths.TmpDir);
@@ -372,7 +369,7 @@
             return rows;
         }
 
-        // ---------------- 姓名提取（与 worker.py 同规则） ----------------
+        // 姓名提取（规则同 worker.py）
 
         private const string CJK = "\u3400-\u4dbf\u4e00-\u9fff";
         private static readonly Regex NameRegex = new Regex("^[" + CJK + "]{1,12}(?:·[" + CJK + "]{1,12})*$");
@@ -429,7 +426,7 @@
 
         private static string ExtractName(List<Row> items)
         {
-            // 第一轮：含“姓名”标签的行
+            // 第一轮：姓名标签行
             foreach (Row it in items)
             {
                 int idx = it.Text.IndexOf("姓名", StringComparison.Ordinal);
@@ -455,7 +452,7 @@
                     if (hit) break;
                 }
             }
-            // 第二轮：标签被拆成“姓”“名”两个相邻行时，按坐标拼接
+            // 第二轮：标签被拆为两行
             foreach (Row it in items)
             {
                 if (it.Text != "姓" && it.Text != "姓:") continue;

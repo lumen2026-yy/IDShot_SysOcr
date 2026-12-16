@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Generate IDShot_SysOCR.cs from IDShot.cs: swap OcrWorker for SysOcr (Windows.Media.Ocr)."""
+"""Generate IDShot_SysOCR.cs from IDShot.cs (SysOcr + desktop guard)."""
 import io
 import os
 import sys
@@ -9,13 +9,13 @@ src = io.open(os.path.join(HERE, "IDShot.cs"), encoding="utf-8").read()
 part = io.open(os.path.join(HERE, "SysOcr.part.cs"), encoding="utf-8").read()
 guard = io.open(os.path.join(HERE, "DesktopGuard.part.cs"), encoding="utf-8").read()
 
-# 1) usings
+# usings
 src = src.replace("using System;\n", "using System;\nusing System.Collections;\n", 1)
 src = src.replace("using System.Text;\n", "using System.Text;\nusing System.Text.RegularExpressions;\n", 1)
 src = src.replace("using System.Threading;\n", "using System.Threading;\nusing System.Threading.Tasks;\n", 1)
 
-# 1.5) desktop guard class + Main entry guard
-entry_marker = "    // ------------------------------------------------------------------\n    // 程序入口\n"
+# guard class + Main entry guard
+entry_marker = "    // 程序入口\n"
 if entry_marker not in src:
     raise SystemExit("entry marker not found")
 src = src.replace(entry_marker, guard.rstrip() + "\n\n" + entry_marker, 1)
@@ -30,12 +30,12 @@ new_entry = (
     "            Application.EnableVisualStyles();\n"
     "            Application.SetCompatibleTextRenderingDefault(false);\n"
     "\n"
-    "            // 桌面路径拦截：程序任何部分禁止在桌面目录（含其子目录）启动；命中即弹窗退出，不读配置、不写日志\n"
+    "            // 桌面路径拦截：命中即弹窗退出\n"
     "            if (DesktopGuard.IsBlocked())\n"
     "            {\n"
     "                try\n"
     "                {\n"
-    "                    MessageBox.Show(\"警告，禁止当前路径启动。\", \"身份证截图\", MessageBoxButtons.OK, MessageBoxIcon.Warning);\n"
+    "                    MessageBox.Show(\"警告，禁止当前路径启动。\", \"IDShot\", MessageBoxButtons.OK, MessageBoxIcon.Warning);\n"
     "                }\n"
     "                catch { }\n"
     "                Environment.ExitCode = 4;\n"
@@ -48,14 +48,14 @@ if old_entry not in src:
     raise SystemExit("main entry block not found")
 src = src.replace(old_entry, new_entry, 1)
 
-# 2) replace OcrWorker class block
-start_marker = "    // ------------------------------------------------------------------\n    // 离线 OCR worker（常驻子进程，模型只加载一次）\n"
-end_marker = "    // ------------------------------------------------------------------\n    // 设置热键对话框\n"
+# replace OcrWorker class
+start_marker = "    // OCR 子进程\n"
+end_marker = "    // 设置热键对话框\n"
 a = src.index(start_marker)
 b = src.index(end_marker, a)
 src = src[:a] + part.rstrip() + "\n\n" + src[b:]
 
-# 3) renames
+# renames
 pairs = [
     ("public static string CaptureOnce(AppConfig cfg, TemplateProfile tpl, OcrWorker worker, bool feedback)",
      "public static string CaptureOnce(AppConfig cfg, TemplateProfile tpl, SysOcr worker, bool feedback)"),
@@ -84,7 +84,7 @@ new_main = (
     "                            + \"请以管理员身份执行以下命令离线安装语言包（先把 OCR 语言包解压/放到 D:\\\\ocrpkg）：\\r\\n\"\n"
     "                            + \"DISM /Online /Add-Capability /CapabilityName:Language.OCR~~~zh-CN~0.0.1.0 /Source:D:\\\\ocrpkg /LimitAccess\\r\\n\\r\\n\"\n"
     "                            + \"安装完成后重启本程序。\",\n"
-    "                            \"身份证截图 - 缺少系统 OCR 语言包\", MessageBoxButtons.OK, MessageBoxIcon.Warning);\n"
+    "                            \"IDShot - 缺少系统 OCR 语言包\", MessageBoxButtons.OK, MessageBoxIcon.Warning);\n"
     "                    }\n"
     "                    catch { }\n"
     "                }\n"
@@ -93,7 +93,7 @@ if old_main not in src:
     raise SystemExit("main worker block not found")
 src = src.replace(old_main, new_main, 1)
 
-# 4) --ocr-file dispatch + method
+# --ocr-file dispatch + method
 old_disp = "            if (mode == \"--shoot\")\n            {\n                RunShoot(args);\n                return;\n            }\n"
 new_disp = old_disp + "\n            if (mode == \"--ocr-file\")\n            {\n                RunOcrFile(args);\n                return;\n            }\n"
 if old_disp not in src:

@@ -14,9 +14,7 @@ using System.Media;
 
 namespace IDShot
 {
-    // ------------------------------------------------------------------
-    // 基础路径与日志
-    // ------------------------------------------------------------------
+    // 路径与日志
     static class Paths
     {
         public static string BaseDir = Path.GetDirectoryName(Application.ExecutablePath);
@@ -47,9 +45,7 @@ namespace IDShot
         }
     }
 
-    // ------------------------------------------------------------------
-    // 配置（模板列表已预留，以后可增加多个区域）
-    // ------------------------------------------------------------------
+    // 配置
     public class TemplateProfile
     {
         public string Id { get; set; }
@@ -128,9 +124,7 @@ namespace IDShot
         }
     }
 
-    // ------------------------------------------------------------------
     // Win32 辅助
-    // ------------------------------------------------------------------
     static class Native
     {
         [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
@@ -141,7 +135,7 @@ namespace IDShot
         [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
     }
 
-    // 不抢焦点、鼠标可穿透的顶层窗体（用于边框 / 提示，不遮罩屏幕）
+    // 不抢焦点、鼠标穿透的窗体
     public class NoActivateForm : Form
     {
         protected override bool ShowWithoutActivation { get { return true; } }
@@ -158,7 +152,7 @@ namespace IDShot
         }
     }
 
-    // 只画一圈细边框 + 提示条，不铺任何遮罩
+    // 边框与提示条
     class FrameOverlay : IDisposable
     {
         private Form[] sides = new Form[4];
@@ -258,10 +252,7 @@ namespace IDShot
         }
     }
 
-    // ------------------------------------------------------------------
-    // 无遮罩框选：全屏窗体只有 1% 不透明度（肉眼几乎不可见），只负责接收鼠标；
-    // 边框和提示由独立穿透小窗显示，屏幕本身不变暗。
-    // ------------------------------------------------------------------
+    // 无遮罩框选：1% 透明度全屏窗体接收鼠标，边框/提示由独立窗体绘制
     class SelectForm : Form
     {
         public FrameOverlay Overlay;
@@ -373,9 +364,7 @@ namespace IDShot
         }
     }
 
-    // ------------------------------------------------------------------
-    // 截图 + 边框闪烁反馈 + 保存
-    // ------------------------------------------------------------------
+    // 截图、反馈与保存
     static class CaptureEngine
     {
         public static string SanitizeName(string name)
@@ -505,9 +494,7 @@ namespace IDShot
         }
     }
 
-    // ------------------------------------------------------------------
-    // 离线 OCR worker（常驻子进程，模型只加载一次）
-    // ------------------------------------------------------------------
+    // OCR 子进程
     class OcrWorker : IDisposable
     {
         private string ocrDir;
@@ -629,9 +616,7 @@ namespace IDShot
         }
     }
 
-    // ------------------------------------------------------------------
     // 设置热键对话框
-    // ------------------------------------------------------------------
     class SettingsForm : Form
     {
         private ComboBox cb;
@@ -642,7 +627,7 @@ namespace IDShot
 
         public SettingsForm(string current)
         {
-            Text = "身份证截图 - 设置";
+            Text = "IDShot - 设置";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
             MaximizeBox = false;
@@ -703,9 +688,7 @@ namespace IDShot
         }
     }
 
-    // ------------------------------------------------------------------
     // 首次设置向导
-    // ------------------------------------------------------------------
     static class SetupWizard
     {
         public static AppConfig Run(OcrWorker worker)
@@ -719,7 +702,7 @@ namespace IDShot
                 Rectangle? sel = RegionSelector.SelectRegion();
                 if (!sel.HasValue)
                 {
-                    MessageBox.Show("没有框选到有效区域，请重新框选。", "身份证截图", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show("没有框选到有效区域，请重新框选。", "IDShot", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     continue;
                 }
                 Rectangle r = sel.Value;
@@ -767,7 +750,7 @@ namespace IDShot
         {
             public SetupForm()
             {
-                Text = "身份证截图 - 首次设置";
+                Text = "IDShot - 首次设置";
                 FormBorderStyle = FormBorderStyle.FixedDialog;
                 StartPosition = FormStartPosition.CenterScreen;
                 MaximizeBox = false;
@@ -776,13 +759,13 @@ namespace IDShot
                 ClientSize = new Size(520, 250);
                 Font = new Font("Microsoft YaHei UI", 10F);
                 var title = new Label();
-                title.Text = "欢迎使用身份证截图";
+                title.Text = "欢迎使用 IDShot";
                 title.Font = new Font("Microsoft YaHei UI", 14F, FontStyle.Bold);
                 title.Location = new Point(24, 20);
                 title.AutoSize = true;
                 Controls.Add(title);
                 var body = new Label();
-                body.Text = "第 1 步：点击【开始框选】，然后在屏幕上按住鼠标左键，\r\n拖出身份证正反面复印件所在的区域，松开鼠标即可。\r\n\r\n"
+                body.Text = "第 1 步：点击【开始框选】，按住鼠标左键拖出需要截取的区域，松开鼠标即可。\r\n\r\n"
                     + "· 框选时屏幕不会变暗，只有一圈细边框。\r\n"
                     + "· 以后可以随时在托盘图标右键菜单里【重新框选截图区域】。";
                 body.Location = new Point(24, 66);
@@ -806,9 +789,7 @@ namespace IDShot
         }
     }
 
-    // ------------------------------------------------------------------
-    // 快捷方式（WScript.Shell 晚绑定，不引入额外依赖）
-    // ------------------------------------------------------------------
+    // 快捷方式
     static class Shortcuts
     {
         public static void CreateAll()
@@ -816,8 +797,8 @@ namespace IDShot
             string exe = Application.ExecutablePath;
             string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             string programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
-            CreateOne(Path.Combine(desktop, "身份证截图.lnk"), exe);
-            try { CreateOne(Path.Combine(programs, "身份证截图.lnk"), exe); } catch { }
+            CreateOne(Path.Combine(desktop, "IDShot 截图.lnk"), exe);
+            try { CreateOne(Path.Combine(programs, "IDShot 截图.lnk"), exe); } catch { }
         }
 
         public static void CreateOne(string lnkPath, string exe)
@@ -830,14 +811,12 @@ namespace IDShot
             sct.InvokeMember("TargetPath", BindingFlags.SetProperty, null, sc, new object[] { exe });
             sct.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, sc, new object[] { Path.GetDirectoryName(exe) });
             sct.InvokeMember("IconLocation", BindingFlags.SetProperty, null, sc, new object[] { exe + ",0" });
-            sct.InvokeMember("Description", BindingFlags.SetProperty, null, sc, new object[] { "身份证截图：一键截取固定区域并按姓名命名" });
+            sct.InvokeMember("Description", BindingFlags.SetProperty, null, sc, new object[] { "IDShot：一键截取固定区域并按识别结果命名" });
             sct.InvokeMember("Save", BindingFlags.InvokeMethod, null, sc, null);
         }
     }
 
-    // ------------------------------------------------------------------
-    // 驻留窗体（接收热键与跨进程信号）
-    // ------------------------------------------------------------------
+    // 驻留窗体
     class ResidentForm : Form
     {
         public event Action CaptureRequested;
@@ -875,9 +854,7 @@ namespace IDShot
         }
     }
 
-    // ------------------------------------------------------------------
-    // 托盘应用上下文
-    // ------------------------------------------------------------------
+    // 托盘
     class TrayApp : ApplicationContext
     {
         private AppConfig cfg;
@@ -942,7 +919,7 @@ namespace IDShot
         {
             notify = new NotifyIcon();
             notify.Icon = SystemIcons.Application;
-            notify.Text = "身份证截图";
+            notify.Text = "IDShot";
             menu = new ContextMenuStrip();
 
             itemCapture = new ToolStripMenuItem("立即截图  (" + cfg.Hotkey + ")");
@@ -987,7 +964,7 @@ namespace IDShot
             itemExit.Click += delegate { Shutdown(); };
             menu.Items.Add(itemExit);
 
-            // 未来多模板入口：当配置里出现多个模板时自动显示模板子菜单
+            // 多模板菜单
             if (cfg.Templates != null && cfg.Templates.Count > 1)
             {
                 var itemTpl = new ToolStripMenuItem("切换模板");
@@ -1023,7 +1000,7 @@ namespace IDShot
             if (!hotkeyOk)
             {
                 Paths.Log("hotkey register failed: " + cfg.Hotkey);
-                try { notify.ShowBalloonTip(3000, "身份证截图", "热键 " + cfg.Hotkey + " 被其他程序占用，仍可点击图标截图；可在右键菜单【设置热键】里更换。", ToolTipIcon.Warning); } catch { }
+                try { notify.ShowBalloonTip(3000, "IDShot", "热键 " + cfg.Hotkey + " 被其他程序占用，仍可点击图标截图；可在右键菜单【设置热键】里更换。", ToolTipIcon.Warning); } catch { }
             }
         }
 
@@ -1040,7 +1017,7 @@ namespace IDShot
                 bool ok = Native.RegisterHotKey(form.Handle, 1, 0, newVk);
                 if (!ok)
                 {
-                    MessageBox.Show("热键 " + newKey + " 注册失败（可能被其他程序占用），已恢复原来的热键。", "身份证截图", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show("热键 " + newKey + " 注册失败（可能被其他程序占用），已恢复原来的热键。", "IDShot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     hotkeyOk = Native.RegisterHotKey(form.Handle, 1, 0, hotkeyVk);
                 }
                 else
@@ -1068,7 +1045,7 @@ namespace IDShot
                 tpl.X = r.X; tpl.Y = r.Y; tpl.W = r.Width; tpl.H = r.Height;
                 try { ConfigStore.Save(cfg); } catch { }
                 CaptureEngine.FlashFrame(r);
-                try { notify.ShowBalloonTip(2000, "身份证截图", string.Format("截图区域已更新：{0} × {1}", r.Width, r.Height), ToolTipIcon.Info); } catch { }
+                try { notify.ShowBalloonTip(2000, "IDShot", string.Format("截图区域已更新：{0} × {1}", r.Width, r.Height), ToolTipIcon.Info); } catch { }
                 Paths.Log(string.Format("region updated ({0},{1},{2},{3})", r.X, r.Y, r.Width, r.Height));
             }
             finally { busy = false; }
@@ -1084,7 +1061,7 @@ namespace IDShot
                 string path = CaptureEngine.CaptureOnce(cfg, tpl, worker, true);
                 if (path == null)
                 {
-                    try { notify.ShowBalloonTip(2500, "身份证截图", "截图失败：区域可能超出屏幕，请右键托盘图标重新框选。", ToolTipIcon.Error); } catch { }
+                    try { notify.ShowBalloonTip(2500, "IDShot", "截图失败：区域可能超出屏幕，请右键托盘图标重新框选。", ToolTipIcon.Error); } catch { }
                 }
             }
             catch (Exception ex)
@@ -1106,9 +1083,7 @@ namespace IDShot
         }
     }
 
-    // ------------------------------------------------------------------
     // 程序入口
-    // ------------------------------------------------------------------
     static class Program
     {
         [STAThread]
@@ -1178,13 +1153,13 @@ namespace IDShot
                     ConfigStore.Save(cfg);
                     try { Shortcuts.CreateAll(); } catch (Exception ex) { Paths.Log("shortcut error: " + ex.Message); }
                     string msg = "设置完成！\r\n\r\n"
-                        + "桌面和开始菜单已创建快捷方式「身份证截图」。\r\n"
+                        + "桌面和开始菜单已创建快捷方式「IDShot 截图」。\r\n"
                         + "请右键桌面快捷方式 →【固定到任务栏】，之后点一下图标或按 " + cfg.Hotkey + " 即可截图。\r\n\r\n"
-                        + "· 文件名自动使用身份证上的姓名\r\n"
+                        + "· 文件名自动使用识别出的姓名\r\n"
                         + "· 重名自动加 _2、_3\r\n"
                         + "· 认不出姓名时保存为 待确认_时间戳.png\r\n"
                         + "· 提示音可在托盘图标右键菜单里开关";
-                    MessageBox.Show(msg, "身份证截图 - 设置完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show(msg, "IDShot - 设置完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     var ctx0 = new TrayApp(cfg, worker, false);
                     Application.Run(ctx0);
                 }
@@ -1198,7 +1173,7 @@ namespace IDShot
             catch (Exception ex)
             {
                 Paths.Log("fatal: " + ex.ToString());
-                try { MessageBox.Show("身份证截图启动失败：\r\n" + ex.Message, "身份证截图", MessageBoxButtons.OK, MessageBoxIcon.Error); } catch { }
+                try { MessageBox.Show("IDShot 启动失败：\r\n" + ex.Message, "IDShot", MessageBoxButtons.OK, MessageBoxIcon.Error); } catch { }
             }
             finally
             {
