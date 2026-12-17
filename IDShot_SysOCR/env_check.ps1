@@ -26,7 +26,7 @@ if (-not $scriptBlocked) {
     }
 }
 if ($scriptBlocked) {
-    Write-Host "Warning: launching from this path is not allowed."
+    Write-Host "ILLEGAL PATH - Launching from this path is disabled." -ForegroundColor Red
     if ($Pause) { Write-Host ""; try { Read-Host "Press Enter to close this window" | Out-Null } catch { } }
     exit 1
 }

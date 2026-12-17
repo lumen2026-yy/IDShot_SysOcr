@@ -24,6 +24,7 @@ namespace IDShot
         public static string LogFile = Path.Combine(DataDir, "idshot.log");
         public static string TmpDir = Path.Combine(DataDir, "tmp");
         public static string TempImage = Path.Combine(TmpDir, "capture.png");
+        public static string RoiInputImage = Path.Combine(TmpDir, "ocr_roi.png");
         public static string LastResultFile = Path.Combine(DataDir, "last_result.txt");
         public const string MutexName = "Local\\IDShot_Instance_7A31";
         public const string EventCapture = "Local\\IDShot_Capture_7A31";
@@ -45,6 +46,21 @@ namespace IDShot
         }
     }
 
+    static class AppIcon
+    {
+        private static Icon cached;
+
+        public static Icon Get()
+        {
+            if (cached == null)
+            {
+                try { cached = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+                if (cached == null) cached = SystemIcons.Application;
+            }
+            return cached;
+        }
+    }
+
     // 配置
     public class TemplateProfile
     {
@@ -54,6 +70,10 @@ namespace IDShot
         public int Y { get; set; }
         public int W { get; set; }
         public int H { get; set; }
+        public double TextX { get; set; }
+        public double TextY { get; set; }
+        public double TextW { get; set; }
+        public double TextH { get; set; }
     }
 
     public class AppConfig
@@ -106,6 +126,7 @@ namespace IDShot
                 if (cfg.Templates == null) cfg.Templates = new List<TemplateProfile>();
                 if (string.IsNullOrEmpty(cfg.Hotkey)) cfg.Hotkey = "F9";
                 if (cfg.GetActive() == null) return null;
+                if (!HasValidRoi(cfg.GetActive())) return null;
                 return cfg;
             }
             catch (Exception ex)
@@ -113,6 +134,17 @@ namespace IDShot
                 Paths.Log("config load error: " + ex.Message);
                 return null;
             }
+        }
+
+        private static bool HasValidRoi(TemplateProfile t)
+        {
+            if (t == null) return false;
+            double x = t.TextX, y = t.TextY, w = t.TextW, h = t.TextH;
+            if (double.IsNaN(x) || double.IsNaN(y) || double.IsNaN(w) || double.IsNaN(h)) return false;
+            if (double.IsInfinity(x) || double.IsInfinity(y) || double.IsInfinity(w) || double.IsInfinity(h)) return false;
+            if (w <= 0 || h <= 0 || x < 0 || y < 0) return false;
+            if (x + w > 1.0001 || y + h > 1.0001) return false;
+            return true;
         }
 
         public static void Save(AppConfig cfg)
@@ -152,16 +184,74 @@ namespace IDShot
         }
     }
 
+    // 提示卡片：白底圆角 + 细描边 + 深色文字（替代原先的深色方框）
+    class HintForm : NoActivateForm
+    {
+        private string hintText = "";
+        private Font hintFont = new Font("Microsoft YaHei UI", 10.5F, FontStyle.Regular);
+
+        public HintForm()
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            ShowInTaskbar = false;
+            TopMost = true;
+            BackColor = Color.White;
+            DoubleBuffered = true;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        }
+
+        public void SetHint(string text)
+        {
+            hintText = text ?? "";
+            Size sz = TextRenderer.MeasureText(hintText, hintFont);
+            Size = new Size(sz.Width + 36, sz.Height + 18);
+            using (var path = RoundedPath(new Rectangle(0, 0, Width, Height), 12))
+                Region = new Region(path);
+            Invalidate();
+        }
+
+        private static System.Drawing.Drawing2D.GraphicsPath RoundedPath(Rectangle r, int radius)
+        {
+            int d = radius * 2;
+            var path = new System.Drawing.Drawing2D.GraphicsPath();
+            path.AddArc(r.X, r.Y, d, d, 180, 90);
+            path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.Clear(Color.White);
+            using (var pen = new Pen(Color.FromArgb(186, 196, 206), 1f))
+            using (var path = RoundedPath(new Rectangle(0, 0, Width - 1, Height - 1), 12))
+                g.DrawPath(pen, path);
+            TextRenderer.DrawText(g, hintText, hintFont, new Rectangle(0, 0, Width, Height), Color.FromArgb(32, 36, 42),
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { try { hintFont.Dispose(); } catch { } }
+            base.Dispose(disposing);
+        }
+    }
+
     // 边框与提示条
     class FrameOverlay : IDisposable
     {
         private Form[] sides = new Form[4];
-        private Form hintForm;
-        private Label hintLabel;
-        private const int Thickness = 3;
+        private HintForm hintForm;
+        private readonly int thickness;
 
-        public FrameOverlay(Color color)
+        public FrameOverlay(Color color, int thickness)
         {
+            this.thickness = thickness;
             for (int i = 0; i < 4; i++)
             {
                 var f = new NoActivateForm();
@@ -173,25 +263,12 @@ namespace IDShot
                 f.Visible = false;
                 sides[i] = f;
             }
-            hintForm = new NoActivateForm();
-            hintForm.FormBorderStyle = FormBorderStyle.None;
-            hintForm.StartPosition = FormStartPosition.Manual;
-            hintForm.ShowInTaskbar = false;
-            hintForm.TopMost = true;
-            hintForm.BackColor = Color.FromArgb(32, 32, 32);
-            hintForm.Padding = new Padding(14, 7, 14, 7);
-            hintForm.AutoSize = true;
-            hintLabel = new Label();
-            hintLabel.AutoSize = true;
-            hintLabel.ForeColor = Color.White;
-            hintLabel.BackColor = Color.FromArgb(32, 32, 32);
-            hintLabel.Font = new Font("Microsoft YaHei UI", 11F, FontStyle.Regular);
-            hintForm.Controls.Add(hintLabel);
+            hintForm = new HintForm();
         }
 
         public void ShowHint(string text)
         {
-            hintLabel.Text = text;
+            hintForm.SetHint(text);
             if (!hintForm.Visible) hintForm.Show();
             Rectangle vs = SystemInformation.VirtualScreen;
             int hx = vs.Left + Math.Max(0, (vs.Width - hintForm.Width) / 2);
@@ -225,7 +302,7 @@ namespace IDShot
 
         private void SetBounds(Rectangle r)
         {
-            int t = Thickness;
+            int t = thickness;
             int w = Math.Max(r.Width, t);
             int h = Math.Max(r.Height, t);
             sides[0].Bounds = new Rectangle(r.X, r.Y, w, t);
@@ -240,7 +317,6 @@ namespace IDShot
             for (int i = 0; i < 4; i++) if (!sides[i].Visible) sides[i].Show();
             if (hintText != null)
             {
-                hintLabel.Text = hintText;
                 ShowHint(hintText);
             }
         }
@@ -258,6 +334,7 @@ namespace IDShot
         public FrameOverlay Overlay;
         public bool Cancelled = false;
         public Rectangle Result = Rectangle.Empty;
+        public string HintText = null;
         private Rectangle vs;
         private bool dragging = false;
         private Point startScreen;
@@ -286,7 +363,7 @@ namespace IDShot
                     this.Focus();
                 }
                 catch { }
-                if (Overlay != null) Overlay.ShowHint("Drag to select a capture area    ·    Right-click / Esc to cancel");
+                if (Overlay != null) Overlay.ShowHint(string.IsNullOrEmpty(HintText) ? RegionSelector.CaptureHint : HintText);
             };
             KeyDown += delegate(object s, KeyEventArgs e)
             {
@@ -347,19 +424,45 @@ namespace IDShot
 
     static class RegionSelector
     {
+        public const string CaptureHint = "Drag to select a capture area    ·    Right-click / Esc to cancel";
+        public const string TextHint = "Drag to select the text area to read (it becomes the file name)    ·    Right-click / Esc to cancel";
+
         public static Rectangle? SelectRegion()
         {
+            return SelectRegion(CaptureHint);
+        }
+
+        public static Rectangle? SelectRegion(string hint)
+        {
             Rectangle vs = SystemInformation.VirtualScreen;
-            using (var overlay = new FrameOverlay(Color.FromArgb(0, 220, 90)))
+            using (var overlay = new FrameOverlay(Color.FromArgb(0, 220, 90), 3))
             using (var f = new SelectForm(vs))
             {
                 f.Overlay = overlay;
+                f.HintText = hint;
                 f.ShowDialog();
                 overlay.HideAll();
                 if (f.Cancelled) return null;
                 Rectangle r = f.Result;
                 if (r.Width < 8 || r.Height < 8) return null;
                 return r;
+            }
+        }
+
+        // 第二次框选：与第一次相同，直接在屏幕上框出要读取的文本区域（必须位于整体截图区域内）
+        public static Rectangle? SelectTextArea(Rectangle captureArea)
+        {
+            while (true)
+            {
+                Rectangle? sel = SelectRegion(TextHint);
+                if (!sel.HasValue) return null;
+                Rectangle a = sel.Value;
+                if (a.Left < captureArea.Left || a.Top < captureArea.Top || a.Right > captureArea.Right || a.Bottom > captureArea.Bottom)
+                {
+                    MessageBox.Show("The text area must be completely inside the capture area. Please select again.", "IDShot", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    continue;
+                }
+                return a;
             }
         }
     }
@@ -384,7 +487,7 @@ namespace IDShot
         {
             try
             {
-                using (var overlay = new FrameOverlay(Color.FromArgb(0, 200, 90)))
+                using (var overlay = new FrameOverlay(Color.FromArgb(230, 30, 30), 2))
                 {
                     overlay.ShowFrame(r, null);
                     Application.DoEvents();
@@ -394,6 +497,107 @@ namespace IDShot
                 }
             }
             catch { }
+        }
+
+        public static Rectangle GetRoiPixelRect(TemplateProfile tpl, int w, int h)
+        {
+            if (tpl == null) return new Rectangle(0, 0, w, h);
+            return GetRoiPixelRect(new RectangleF((float)tpl.TextX, (float)tpl.TextY, (float)tpl.TextW, (float)tpl.TextH), w, h);
+        }
+
+        public static Rectangle GetRoiPixelRect(RectangleF norm, int w, int h)
+        {
+            int rx = (int)Math.Round(norm.X * w);
+            int ry = (int)Math.Round(norm.Y * h);
+            int rw = (int)Math.Round(norm.Width * w);
+            int rh = (int)Math.Round(norm.Height * h);
+            if (rx < 0) rx = 0;
+            if (ry < 0) ry = 0;
+            if (rx > w - 1) rx = w - 1;
+            if (ry > h - 1) ry = h - 1;
+            if (rw < 1) rw = 1;
+            if (rh < 1) rh = 1;
+            if (rx + rw > w) rw = w - rx;
+            if (ry + rh > h) rh = h - ry;
+            return new Rectangle(rx, ry, rw, rh);
+        }
+
+        // 生成文本区域 OCR 输入图：裁出 ROI 内容并收紧到文字外接框，左侧拼上中性的“>>”OCR 锚点文字
+        // （仅用于稳定 Windows OCR 对孤立小字的识别，不参与语义解析），整体放大 2 倍后居中放到至少 600x200 白底画布上
+        public static void PrepareRoiForOcr(Bitmap src, Rectangle roi, string outPath)
+        {
+            int sw = src.Width, sh = src.Height;
+            Rectangle r = roi;
+            r.Intersect(new Rectangle(0, 0, sw, sh));
+            if (r.Width < 1 || r.Height < 1) r = new Rectangle(0, 0, Math.Max(1, sw), Math.Max(1, sh));
+            int bx0 = int.MaxValue, by0 = int.MaxValue, bx1 = -1, by1 = -1;
+            for (int y = r.Top; y < r.Bottom; y++)
+            {
+                for (int x = r.Left; x < r.Right; x++)
+                {
+                    Color c = src.GetPixel(x, y);
+                    if (c.R < 235 || c.G < 235 || c.B < 235)
+                    {
+                        if (x < bx0) bx0 = x;
+                        if (x > bx1) bx1 = x;
+                        if (y < by0) by0 = y;
+                        if (y > by1) by1 = y;
+                    }
+                }
+            }
+            bool hasInk = bx1 >= bx0 && by1 >= by0;
+            if (hasInk)
+            {
+                int m = 6;
+                bx0 = Math.Max(r.Left, bx0 - m);
+                by0 = Math.Max(r.Top, by0 - m);
+                bx1 = Math.Min(r.Right - 1, bx1 + m);
+                by1 = Math.Min(r.Bottom - 1, by1 + m);
+            }
+            int valW = hasInk ? bx1 - bx0 + 1 : 0;
+            int valH = hasInk ? by1 - by0 + 1 : 0;
+            int pad = 20, gap = 20;
+            using (var font = new Font("Microsoft YaHei", 46F, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var probe = new Bitmap(1, 1))
+            using (var pg = Graphics.FromImage(probe))
+            {
+                pg.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                SizeF anchorSize = pg.MeasureString(">>", font);
+                int anchorW = (int)Math.Ceiling(anchorSize.Width) + 4;
+                int anchorH = (int)Math.Ceiling(anchorSize.Height) + 4;
+                int stripH = Math.Max(Math.Max(anchorH, valH), 64) + pad * 2;
+                int stripW = pad + anchorW + (hasInk ? gap + valW : 0) + pad;
+                using (var strip = new Bitmap(stripW, stripH, PixelFormat.Format24bppRgb))
+                using (var g = Graphics.FromImage(strip))
+                {
+                    g.Clear(Color.White);
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                    using (var brush = new SolidBrush(Color.FromArgb(20, 20, 20)))
+                    {
+                        float ay = (stripH - anchorSize.Height) / 2f;
+                        g.DrawString(">>", font, brush, pad, ay);
+                    }
+                    if (hasInk)
+                    {
+                        int vx = pad + anchorW + gap;
+                        int vy = (stripH - valH) / 2;
+                        g.DrawImage(src, new Rectangle(vx, vy, valW, valH), new Rectangle(bx0, by0, valW, valH), GraphicsUnit.Pixel);
+                    }
+                    int scale = 2, cpad = 40;
+                    int bigW = stripW * scale, bigH = stripH * scale;
+                    int cw = Math.Max(600, bigW + cpad * 2);
+                    int ch = Math.Max(200, bigH + cpad * 2);
+                    using (var canvas = new Bitmap(cw, ch, PixelFormat.Format24bppRgb))
+                    using (var cg = Graphics.FromImage(canvas))
+                    {
+                        cg.Clear(Color.White);
+                        cg.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                        cg.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                        cg.DrawImage(strip, new Rectangle((cw - bigW) / 2, (ch - bigH) / 2, bigW, bigH));
+                        canvas.Save(outPath, ImageFormat.Png);
+                    }
+                }
+            }
         }
 
         public static string CaptureOnce(AppConfig cfg, TemplateProfile tpl, OcrWorker worker, bool feedback)
@@ -414,6 +618,7 @@ namespace IDShot
 
             Directory.CreateDirectory(Paths.TmpDir);
             string tmp = Paths.TempImage;
+            string roiInput = Paths.RoiInputImage;
             try
             {
                 using (var bmp = new Bitmap(r.Width, r.Height, PixelFormat.Format32bppArgb))
@@ -424,6 +629,8 @@ namespace IDShot
                     }
                     if (File.Exists(tmp)) File.Delete(tmp);
                     bmp.Save(tmp, ImageFormat.Png);
+                    Rectangle roi = GetRoiPixelRect(tpl, r.Width, r.Height);
+                    PrepareRoiForOcr(bmp, roi, roiInput);
                 }
             }
             catch (Exception ex)
@@ -443,7 +650,7 @@ namespace IDShot
 
             var sw = Stopwatch.StartNew();
             string rawName = null;
-            if (worker != null) rawName = worker.Recognize(tmp, 15000);
+            if (worker != null) rawName = worker.Recognize(roiInput, 15000);
             long ocrMs = sw.ElapsedMilliseconds;
             string baseName = SanitizeName(rawName);
 
@@ -483,6 +690,7 @@ namespace IDShot
                 }
                 File.Copy(tmp, finalPath, false);
                 try { File.Delete(tmp); } catch { }
+                try { if (File.Exists(roiInput)) File.Delete(roiInput); } catch { }
                 Paths.Log(string.Format("saved {0} | ocr={1} | {2}ms", Path.GetFileName(finalPath), string.IsNullOrEmpty(baseName) ? "NO" : "OK", ocrMs));
                 return finalPath;
             }
@@ -627,6 +835,7 @@ namespace IDShot
 
         public SettingsForm(string current)
         {
+            Icon = AppIcon.Get();
             Text = "IDShot - Settings";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
@@ -706,33 +915,43 @@ namespace IDShot
                     continue;
                 }
                 Rectangle r = sel.Value;
-                string previewName = null;
-                string previewPath = null;
+                Rectangle? selText = RegionSelector.SelectTextArea(r);
+                if (!selText.HasValue)
+                {
+                    MessageBox.Show("The text area must be completely inside the capture area. Please select again.", "IDShot", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    continue;
+                }
+                Rectangle rt = selText.Value;
+                RectangleF roi = new RectangleF((float)(rt.X - r.X) / r.Width, (float)(rt.Y - r.Y) / r.Height, (float)rt.Width / r.Width, (float)rt.Height / r.Height);
+                string previewText = null;
+                string roiInput = Path.Combine(Paths.TmpDir, "preview_roi.png");
                 try
                 {
                     Directory.CreateDirectory(Paths.TmpDir);
-                    string tmp = Path.Combine(Paths.TmpDir, "preview.png");
                     using (var bmp = new Bitmap(r.Width, r.Height, PixelFormat.Format32bppArgb))
                     {
                         using (var g = Graphics.FromImage(bmp))
                         {
                             g.CopyFromScreen(r.X, r.Y, 0, 0, new Size(r.Width, r.Height), CopyPixelOperation.SourceCopy);
                         }
-                        bmp.Save(tmp, ImageFormat.Png);
+                        CaptureEngine.PrepareRoiForOcr(bmp, CaptureEngine.GetRoiPixelRect(roi, r.Width, r.Height), roiInput);
+                        if (worker != null) previewText = worker.Recognize(roiInput, 15000);
                     }
-                    previewPath = tmp;
-                    if (worker != null) previewName = worker.Recognize(tmp, 15000);
                 }
                 catch (Exception ex)
                 {
                     Paths.Log("preview failed: " + ex.Message);
                 }
+                finally
+                {
+                    try { if (File.Exists(roiInput)) File.Delete(roiInput); } catch { }
+                }
                 string info = string.Format(
-                    "Selected area: X={0}, Y={1}, W={2}, H={3}\nName preview: {4}\n\nClick OK to save; click Cancel to select again.",
+                    "Capture area: X={0}, Y={1}, W={2}, H={3}\nText area: left {4:0.#}%, top {5:0.#}%, width {6:0.#}%, height {7:0.#}%\nFile name preview: {8}\n\nClick OK to save; click Cancel to select again.",
                     r.X, r.Y, r.Width, r.Height,
-                    string.IsNullOrEmpty(previewName) ? "Not recognized (files will be saved as Unconfirmed_yyyyMMdd_HHmmss.png)" : previewName);
+                    roi.X * 100, roi.Y * 100, roi.Width * 100, roi.Height * 100,
+                    string.IsNullOrEmpty(previewText) ? "Not recognized (files will be saved as Unconfirmed_yyyyMMdd_HHmmss.png)" : previewText);
                 var dr = MessageBox.Show(info, "Confirm capture area", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
-                try { if (previewPath != null && File.Exists(previewPath)) File.Delete(previewPath); } catch { }
                 if (dr != DialogResult.OK) continue;
 
                 var cfg = new AppConfig();
@@ -740,6 +959,10 @@ namespace IDShot
                 tpl.Id = "default";
                 tpl.Title = "Default";
                 tpl.X = r.X; tpl.Y = r.Y; tpl.W = r.Width; tpl.H = r.Height;
+                tpl.TextX = Math.Round(roi.X, 4);
+                tpl.TextY = Math.Round(roi.Y, 4);
+                tpl.TextW = Math.Round(roi.Width, 4);
+                tpl.TextH = Math.Round(roi.Height, 4);
                 cfg.Templates.Add(tpl);
                 cfg.ActiveTemplate = "default";
                 return cfg;
@@ -750,13 +973,14 @@ namespace IDShot
         {
             public SetupForm()
             {
+                Icon = AppIcon.Get();
                 Text = "IDShot - First-time Setup";
                 FormBorderStyle = FormBorderStyle.FixedDialog;
                 StartPosition = FormStartPosition.CenterScreen;
                 MaximizeBox = false;
                 MinimizeBox = false;
                 TopMost = true;
-                ClientSize = new Size(520, 250);
+                ClientSize = new Size(520, 440);
                 Font = new Font("Microsoft YaHei UI", 10F);
                 var title = new Label();
                 title.Text = "Welcome to IDShot";
@@ -765,21 +989,22 @@ namespace IDShot
                 title.AutoSize = true;
                 Controls.Add(title);
                 var body = new Label();
-                body.Text = "Step 1: Click [Start Selection], then hold the left mouse button and drag over the area to capture.\r\n\r\n"
+                body.Text = "Step 1: Click [Start Selection], then drag over the area to capture.\r\n"
+                    + "Step 2: When prompted, drag directly on the screen over the text to read (for example a name or a date); that text becomes the file name.\r\n\r\n"
                     + "· The screen does not dim; only a thin green border is shown.\r\n"
-                    + "· You can re-select the area later from the tray icon menu (Re-select capture area).";
+                    + "· You can re-select both areas later from the tray menu.";
                 body.Location = new Point(24, 66);
-                body.Size = new Size(470, 120);
+                body.Size = new Size(470, 310);
                 Controls.Add(body);
                 var btnStart = new Button();
                 btnStart.Text = "Start Selection";
-                btnStart.Location = new Point(300, 195);
-                btnStart.Size = new Size(120, 32);
+                btnStart.Location = new Point(250, 382);
+                btnStart.Size = new Size(180, 32);
                 btnStart.DialogResult = DialogResult.OK;
                 Controls.Add(btnStart);
                 var btnExit = new Button();
                 btnExit.Text = "Exit";
-                btnExit.Location = new Point(430, 195);
+                btnExit.Location = new Point(440, 382);
                 btnExit.Size = new Size(72, 32);
                 btnExit.DialogResult = DialogResult.Cancel;
                 Controls.Add(btnExit);
@@ -918,7 +1143,7 @@ namespace IDShot
         private void BuildTray()
         {
             notify = new NotifyIcon();
-            notify.Icon = SystemIcons.Application;
+            notify.Icon = AppIcon.Get();
             notify.Text = "IDShot";
             menu = new ContextMenuStrip();
 
@@ -926,7 +1151,7 @@ namespace IDShot
             itemCapture.Click += delegate { DoCapture(); };
             menu.Items.Add(itemCapture);
 
-            var itemReselect = new ToolStripMenuItem("Re-select capture area...");
+            var itemReselect = new ToolStripMenuItem("Re-select capture and text area...");
             itemReselect.Click += delegate { DoReselect(); };
             menu.Items.Add(itemReselect);
 
@@ -1042,11 +1267,18 @@ namespace IDShot
                 Rectangle r = sel.Value;
                 var tpl = cfg.GetActive();
                 if (tpl == null) return;
+                Rectangle? selText = RegionSelector.SelectTextArea(r);
+                if (!selText.HasValue) return;
+                Rectangle rt = selText.Value;
                 tpl.X = r.X; tpl.Y = r.Y; tpl.W = r.Width; tpl.H = r.Height;
+                tpl.TextX = Math.Round((double)(rt.X - r.X) / r.Width, 4);
+                tpl.TextY = Math.Round((double)(rt.Y - r.Y) / r.Height, 4);
+                tpl.TextW = Math.Round((double)rt.Width / r.Width, 4);
+                tpl.TextH = Math.Round((double)rt.Height / r.Height, 4);
                 try { ConfigStore.Save(cfg); } catch { }
                 CaptureEngine.FlashFrame(r);
-                try { notify.ShowBalloonTip(2000, "IDShot", string.Format("Capture area updated: {0} x {1}", r.Width, r.Height), ToolTipIcon.Info); } catch { }
-                Paths.Log(string.Format("region updated ({0},{1},{2},{3})", r.X, r.Y, r.Width, r.Height));
+                try { notify.ShowBalloonTip(2000, "IDShot", string.Format("Capture area and text area updated: {0} x {1}", r.Width, r.Height), ToolTipIcon.Info); } catch { }
+                Paths.Log(string.Format("region updated ({0},{1},{2},{3}) text={4:0.###},{5:0.###},{6:0.###},{7:0.###}", r.X, r.Y, r.Width, r.Height, tpl.TextX, tpl.TextY, tpl.TextW, tpl.TextH));
             }
             finally { busy = false; }
         }

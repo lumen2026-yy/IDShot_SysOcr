@@ -211,9 +211,9 @@
                 {
                     string full = Path.GetFullPath(imagePath);
                     List<Row> rows = RecognizeRaw(full, timeoutMs);
-                    string nm = ExtractName(rows);
+                    string nm = ExtractTextFromRoi(rows);
                     if (nm != null) return nm;
-                    LogRows("sysocr no-name rows", rows);
+                    LogRows("sysocr no-name", rows);
 
                     // 二值化后重试，压低浅灰水印
                     int[] thresholds = { 135, 110 };
@@ -224,13 +224,13 @@
                         {
                             bin = TryBinarize(full, th);
                             List<Row> rows2 = RecognizeRaw(bin, timeoutMs);
-                            nm = ExtractName(rows2);
+                            nm = ExtractTextFromRoi(rows2);
                             if (nm != null)
                             {
                                 Paths.Log("sysocr: binarize retry ok (th=" + th + ")");
                                 return nm;
                             }
-                            LogRows("sysocr no-name rows (bin th=" + th + ")", rows2);
+                            LogRows("sysocr no-name (bin th=" + th + ")", rows2);
                         }
                         catch (Exception ex2)
                         {
@@ -253,10 +253,8 @@
 
         private static void LogRows(string tag, List<Row> rows)
         {
-            StringBuilder dbg = new StringBuilder();
-            foreach (Row rr in rows)
-                dbg.AppendFormat("[{0}@{1:0},{2:0}-{3:0},h{4:0}] ", rr.Text, rr.X1, rr.Cy, rr.X2, rr.H);
-            Paths.Log(tag + ": " + dbg.ToString());
+            int n = (rows == null) ? 0 : rows.Count;
+            Paths.Log(tag + ": " + n + " rows");
         }
 
         private List<Row> RecognizeRaw(string fullPath, int timeoutMs)
@@ -368,121 +366,32 @@
             }
             return rows;
         }
-
-        // 姓名提取（规则同 worker.py）
-
-        private const string CJK = "\u3400-\u4dbf\u4e00-\u9fff";
-        private static readonly Regex NameRegex = new Regex("^[" + CJK + "]{1,12}(?:·[" + CJK + "]{1,12})*$");
-        private static readonly string[] LABEL_WORDS = { "姓名", "性别", "民族", "出生", "住址", "公民身份号码", "签发机关", "有效期限" };
-        private static readonly string[] CUT_WORDS = { "性别", "民族", "出生", "住址", "公民身份号码", "签发机关", "有效期限" };
-        private const string PUNCT = "：:，,。.、;；-—_()（）[]【】|｜ .";
-
-        private static string CleanCandidate(string s)
+        // 输入已是文本区域预处理图：直接取 OCR 文本做通用清洗，不再按姓名格式限制
+        private static string CleanText(string s)
         {
             if (string.IsNullOrEmpty(s)) return "";
-            string raw = s.Trim();
-            foreach (string kw in CUT_WORDS)
+            StringBuilder sb = new StringBuilder();
+            foreach (char c in s)
             {
-                int idx = raw.IndexOf(kw, StringComparison.Ordinal);
-                if (idx > 0) raw = raw.Substring(0, idx);
+                if (char.IsWhiteSpace(c) || char.IsControl(c)) continue;
+                if (c == '|' || c == '｜') continue;
+                sb.Append(c);
             }
-            raw = raw.Trim();
-            raw = Regex.Replace(raw, @"^姓\s*名\s*[:：]?\s*", "");
-            raw = raw.Trim(PUNCT.ToCharArray());
-            string[] parts = raw.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length == 0) return "";
-            string outp = parts[0];
-            int i = 1;
-            while (i < parts.Length)
-            {
-                string p = parts[i].Trim(PUNCT.ToCharArray());
-                if ((p == "·" || p == "•" || p == "・" || p == "." || p == "．" || p == "-") && i + 1 < parts.Length)
-                {
-                    outp += "·" + parts[i + 1].Trim(PUNCT.ToCharArray());
-                    i += 2;
-                }
-                else break;
-            }
-            outp = outp.Trim(PUNCT.ToCharArray());
-            outp = outp.Replace('•', '·').Replace('・', '·').Replace('．', '·').Replace('.', '·');
-            outp = Regex.Replace(outp, "·+", "·");
-            Match m = Regex.Match(outp, "[" + CJK + "·]");
-            if (m.Success) outp = outp.Substring(m.Index);
-            m = Regex.Match(outp, "[^" + CJK + "·]");
-            if (m.Success) outp = outp.Substring(0, m.Index);
-            outp = outp.Trim('·');
-            return outp;
+            string t = sb.ToString();
+            t = Regex.Replace(t, @"^[>》]{2,}", "");
+            t = t.Trim(':', '：', ';', '；', ',', '，', '。', '·');
+            return t;
         }
 
-        private static bool ValidName(string s)
+        private static string ExtractTextFromRoi(List<Row> rows)
         {
-            if (string.IsNullOrEmpty(s)) return false;
-            if (s.Length < 2 || s.Length > 20) return false;
-            foreach (string kw in LABEL_WORDS)
-                if (s.IndexOf(kw, StringComparison.Ordinal) >= 0) return false;
-            if (s == "男" || s == "女") return false;
-            return NameRegex.IsMatch(s);
-        }
-
-        private static string ExtractName(List<Row> items)
-        {
-            // 第一轮：姓名标签行
-            foreach (Row it in items)
+            if (rows == null || rows.Count == 0) return null;
+            StringBuilder all = new StringBuilder();
+            foreach (Row r in rows)
             {
-                int idx = it.Text.IndexOf("姓名", StringComparison.Ordinal);
-                if (idx < 0) continue;
-                string rem = it.Text.Substring(idx + 2);
-                string cand = CleanCandidate(rem);
-                if (ValidName(cand)) return cand;
-                var row = new List<Row>();
-                foreach (Row o in items)
-                {
-                    if (ReferenceEquals(o, it)) continue;
-                    if (o.X1 >= it.X2 - 12 && Math.Abs(o.Cy - it.Cy) <= Math.Max(Math.Max(it.H, o.H), 12.0) * 0.8)
-                        row.Add(o);
-                }
-                row.Sort(delegate(Row a, Row b) { return a.X1.CompareTo(b.X1); });
-                foreach (Row o in row)
-                {
-                    cand = CleanCandidate(o.Text);
-                    if (ValidName(cand)) return cand;
-                    bool hit = false;
-                    foreach (string kw in CUT_WORDS)
-                        if (o.Text.IndexOf(kw, StringComparison.Ordinal) >= 0) { hit = true; break; }
-                    if (hit) break;
-                }
+                if (r.Text != null) all.Append(r.Text);
             }
-            // 第二轮：标签被拆为两行
-            foreach (Row it in items)
-            {
-                if (it.Text != "姓" && it.Text != "姓:") continue;
-                Row ming = null;
-                foreach (Row o in items)
-                {
-                    if (ReferenceEquals(o, it)) continue;
-                    if (o.X1 >= it.X2 - 4 && o.X1 <= it.X2 + Math.Max(it.H * 2.0, 40) && Math.Abs(o.Cy - it.Cy) <= Math.Max(it.H, o.H) * 0.8)
-                    {
-                        ming = o;
-                        break;
-                    }
-                }
-                if (ming == null) continue;
-                double labelRight = Math.Max(it.X2, ming.X2);
-                double cy = (it.Cy + ming.Cy) / 2.0;
-                var row = new List<Row>();
-                foreach (Row o in items)
-                {
-                    if (ReferenceEquals(o, it) || ReferenceEquals(o, ming)) continue;
-                    if (o.X1 >= labelRight - 12 && Math.Abs(o.Cy - cy) <= Math.Max(Math.Max(it.H, o.H), 12.0) * 0.9)
-                        row.Add(o);
-                }
-                row.Sort(delegate(Row a, Row b) { return a.X1.CompareTo(b.X1); });
-                foreach (Row o in row)
-                {
-                    string cand = CleanCandidate(o.Text);
-                    if (ValidName(cand)) return cand;
-                }
-            }
-            return null;
+            string t = CleanText(all.ToString());
+            return t.Length == 0 ? null : t;
         }
     }

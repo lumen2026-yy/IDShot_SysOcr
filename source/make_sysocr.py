@@ -35,7 +35,7 @@ new_entry = (
     "            {\n"
     "                try\n"
     "                {\n"
-    "                    MessageBox.Show(\"Warning: launching from this path is not allowed.\", \"IDShot\", MessageBoxButtons.OK, MessageBoxIcon.Warning);\n"
+    "                    MessageBox.Show(\"ILLEGAL PATH - Launching from this path is disabled.\", \"IDShot - Illegal Path\", MessageBoxButtons.OK, MessageBoxIcon.Error);\n"
     "                }\n"
     "                catch { }\n"
     "                Environment.ExitCode = 4;\n"

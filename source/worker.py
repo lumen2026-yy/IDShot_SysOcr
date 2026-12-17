@@ -21,122 +21,34 @@ def get_engine():
         _engine = RapidOCR()
     return _engine
 
-CJK = r'\u3400-\u4dbf\u4e00-\u9fff'
-NAME_RE = re.compile(r'^[%s]{1,12}(?:·[%s]{1,12})*$' % (CJK, CJK))
-LABEL_WORDS = ('姓名', '性别', '民族', '出生', '住址', '公民身份号码', '签发机关', '有效期限')
-CUT_WORDS = ('性别', '民族', '出生', '住址', '公民身份号码', '签发机关', '有效期限')
-PUNCT = '：:，,。.、;；-—_()（）[]【】|｜ '
-
-
-def _clean_candidate(s):
+def _clean_text(s):
     if not s:
         return ''
-    raw = str(s).strip()
-    # 截断到下一字段标签
-    for kw in CUT_WORDS:
-        idx = raw.find(kw)
-        if idx > 0:
-            raw = raw[:idx]
-    raw = raw.strip()
-    # 去标签前缀
-    raw = re.sub(r'^姓\s*名\s*[:：]?\s*', '', raw)
-    raw = raw.lstrip(PUNCT)
-    # 按空白分词，点号作分隔
-    parts = [p for p in raw.split() if p]
-    if not parts:
-        return ''
-    out = parts[0]
-    i = 1
-    while i < len(parts):
-        p = parts[i].strip(PUNCT)
-        if p in ('·', '•', '・', '.', '．', '-') and i + 1 < len(parts):
-            out += '·' + parts[i + 1].strip(PUNCT)
-            i += 2
-        else:
-            break
-    out = out.strip(PUNCT)
-    out = out.replace('•', '·').replace('・', '·').replace('．', '·').replace('.', '·')
-    out = re.sub(r'·+', '·', out)
-    # 去掉首尾非姓名字符
-    m = re.search(r'[%s·]' % CJK, out)
-    if m:
-        out = out[m.start():]
-    m = re.search(r'[^%s·].*$' % CJK, out)
-    if m:
-        out = out[:m.start()]
-    out = out.strip('·')
-    return out
+    out = []
+    for ch in str(s):
+        if ch.isspace() or ord(ch) < 32:
+            continue
+        if ch in ('|', '｜'):
+            continue
+        out.append(ch)
+    t = ''.join(out)
+    t = re.sub(r'^[>》]{2,}', '', t)
+    t = t.strip(':：;；,，。·')
+    return t
 
 
-def _valid_name(s):
-    if not s:
-        return False
-    if len(s) < 2 or len(s) > 20:
-        return False
-    for kw in LABEL_WORDS:
-        if kw in s:
-            return False
-    if s in ('男', '女'):
-        return False
-    return bool(NAME_RE.match(s))
-
-
-def extract_name(result):
-    """RapidOCR output: [[box, text, score], ...]"""
+def extract_text(result):
+    """RapidOCR output: [[box, text, score], ...]; returns the text recognized in the selected area."""
     if not result:
         return None
-    items = []
+    parts = []
     for it in result:
         try:
-            box = it[0]
-            text = str(it[1])
-            score = float(it[2]) if len(it) > 2 else 0.0
-            xs = [float(p[0]) for p in box]
-            ys = [float(p[1]) for p in box]
-            items.append({
-                'text': text, 'score': score,
-                'x1': min(xs), 'y1': min(ys), 'x2': max(xs), 'y2': max(ys),
-                'cy': (min(ys) + max(ys)) / 2.0,
-                'h': max(ys) - min(ys),
-                'x1': min(xs), 'x2': max(xs),
-            })
+            parts.append(str(it[1]))
         except Exception:
             continue
-    if not items:
-        return None
-
-    # 第一轮：含「姓名」标签的框
-    for it in items:
-        compact = re.sub(r'\s+', '', it['text'])
-        if '姓名' not in compact:
-            continue
-        rem = compact.split('姓名', 1)[1]
-        # 先试同框剩余文本
-        cand = _clean_candidate(rem)
-        if _valid_name(cand):
-            return cand
-        # 否则取同行右侧框
-        row = []
-        for other in items:
-            if other is it:
-                continue
-            if other['x1'] >= it['x2'] - 12 and abs(other['cy'] - it['cy']) <= max(it['h'], other['h'], 12.0) * 0.8:
-                row.append(other)
-        row.sort(key=lambda o: o['x1'])
-        for o in row:
-            cand = _clean_candidate(o['text'])
-            if _valid_name(cand):
-                return cand
-            # 遇到下一字段停止
-            if any(o['text'].find(kw) >= 0 for kw in CUT_WORDS):
-                break
-
-    # 第二轮：标签被拆为两字框
-    for it in items:
-        compact = re.sub(r'\s+', '', it['text'])
-        if compact in ('姓名', '姓名:', '姓名：'):
-            continue
-    return None
+    t = _clean_text(''.join(parts))
+    return t or None
 
 
 def process(path):
@@ -154,10 +66,10 @@ def process(path):
         img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
     engine = get_engine()
     result, _elapse = engine(img)
-    name = extract_name(result)
+    text = extract_text(result)
     ms = int((time.time() - t0) * 1000)
-    if name:
-        return 'OK|%s|%d' % (name, ms)
+    if text:
+        return 'OK|%s|%d' % (text, ms)
     return 'NO|not_found|%d' % ms
 
 
