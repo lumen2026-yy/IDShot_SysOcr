@@ -98,7 +98,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File source\build_sysocr.ps1  # �
 
 ## 测试与限制
 
-- 开发环境 Windows 11（build 26200，缩放 200%，已装中文 OCR 语言包）；Win10 实机需自测。
+- 已验证环境：Windows 10 企业版 21H2（生产环境，稳定运行、无重大 bug）；Windows 11 build 26200（开发环境，缩放 200%）。
 - 合成卡片版式样本（张伟 / 李思远 / 阿依古丽·艾力 / 带水印王芳 / 陈建国 / 周敏 / 空白图）识别与命名通过；斜向数字/字母水印在系统 OCR 版经二值化重试后全部正确。
 - 水印不做图像修复；极端重水印可能识别失败 → `Unconfirmed_yyyyMMdd_HHmmss.png`。
 - 框选的 Esc / 右键取消已实现，自动化未能验证，需人工确认。
