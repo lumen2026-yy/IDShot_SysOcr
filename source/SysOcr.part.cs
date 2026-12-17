@@ -3,7 +3,7 @@
     {
         private object engine;
         private bool initTried;
-        private string status = "未初始化";
+        private string status = "not initialized";
         private readonly object gate = new object();
 
         private static Type tOcrEngine, tOcrLine, tOcrWord, tLanguage, tStorageFile, tBitmapDecoder, tSoftwareBitmap, tOcrResult, tFileAccessMode, tStream;
@@ -132,7 +132,7 @@
                 tOcrResult = WinType("Windows.Media.Ocr.OcrResult");
                 if (tOcrEngine == null || tLanguage == null || tOcrResult == null)
                 {
-                    status = "当前系统不支持 Windows.Media.Ocr";
+                    status = "Windows.Media.Ocr is not available on this system";
                     return;
                 }
 
@@ -186,7 +186,7 @@
 
                 if (eng == null)
                 {
-                    status = "未安装中文 OCR 语言包（需要 zh-Hans-CN）";
+                    status = "Chinese OCR language pack not installed (zh-Hans-CN required)";
                     return;
                 }
                 engine = eng;
@@ -195,7 +195,7 @@
             catch (Exception ex)
             {
                 engine = null;
-                status = "系统 OCR 初始化失败: " + ex.Message;
+                status = "System OCR init failed: " + ex.Message;
             }
         }
 

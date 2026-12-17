@@ -9,7 +9,7 @@
 IDShot/ocr/
 
 # 运行期临时产物
-环境检测报告.txt
+env_check_report.txt
 __pycache__/
 *.pyc
 

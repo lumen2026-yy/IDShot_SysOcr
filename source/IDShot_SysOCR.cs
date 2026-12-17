@@ -278,7 +278,7 @@ namespace IDShot
             Cursor = Cursors.Cross;
             KeyPreview = true;
             AutoScaleMode = AutoScaleMode.None;
-            Text = "选择截图区域";
+            Text = "Select capture area";
             Shown += delegate
             {
                 try
@@ -289,7 +289,7 @@ namespace IDShot
                     this.Focus();
                 }
                 catch { }
-                if (Overlay != null) Overlay.ShowHint("按住鼠标左键拖动框选截图区域    ·    右键 / Esc 取消");
+                if (Overlay != null) Overlay.ShowHint("Drag to select a capture area    ·    Right-click / Esc to cancel");
             };
             KeyDown += delegate(object s, KeyEventArgs e)
             {
@@ -321,7 +321,7 @@ namespace IDShot
                 Rectangle r = RectFromPoints(startScreen, cur);
                 if (Overlay != null)
                 {
-                    Overlay.UpdateFrame(r, string.Format("松开鼠标确认：{0} × {1}    ·    右键 / Esc 取消", r.Width, r.Height));
+                    Overlay.UpdateFrame(r, string.Format("Release to confirm: {0} x {1}    ·    Right-click / Esc to cancel", r.Width, r.Height));
                 }
             };
             MouseUp += delegate(object s, MouseEventArgs e)
@@ -467,7 +467,7 @@ namespace IDShot
             }
             else
             {
-                string stamp = "待确认_" + DateTime.Now.ToString("yyyyMMdd_HHmmss");
+                string stamp = "Unconfirmed_" + DateTime.Now.ToString("yyyyMMdd_HHmmss");
                 int n = 1;
                 string fileName = stamp + ".png";
                 while (File.Exists(Path.Combine(saveDir, fileName)))
@@ -502,7 +502,7 @@ namespace IDShot
     {
         private object engine;
         private bool initTried;
-        private string status = "未初始化";
+        private string status = "not initialized";
         private readonly object gate = new object();
 
         private static Type tOcrEngine, tOcrLine, tOcrWord, tLanguage, tStorageFile, tBitmapDecoder, tSoftwareBitmap, tOcrResult, tFileAccessMode, tStream;
@@ -631,7 +631,7 @@ namespace IDShot
                 tOcrResult = WinType("Windows.Media.Ocr.OcrResult");
                 if (tOcrEngine == null || tLanguage == null || tOcrResult == null)
                 {
-                    status = "当前系统不支持 Windows.Media.Ocr";
+                    status = "Windows.Media.Ocr is not available on this system";
                     return;
                 }
 
@@ -685,7 +685,7 @@ namespace IDShot
 
                 if (eng == null)
                 {
-                    status = "未安装中文 OCR 语言包（需要 zh-Hans-CN）";
+                    status = "Chinese OCR language pack not installed (zh-Hans-CN required)";
                     return;
                 }
                 engine = eng;
@@ -694,7 +694,7 @@ namespace IDShot
             catch (Exception ex)
             {
                 engine = null;
-                status = "系统 OCR 初始化失败: " + ex.Message;
+                status = "System OCR init failed: " + ex.Message;
             }
         }
 
@@ -997,7 +997,7 @@ namespace IDShot
 
         public SettingsForm(string current)
         {
-            Text = "IDShot - 设置";
+            Text = "IDShot - Settings";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
             MaximizeBox = false;
@@ -1006,7 +1006,7 @@ namespace IDShot
             ClientSize = new Size(320, 150);
             Font = new Font("Microsoft YaHei UI", 9.5F);
             var lbl = new Label();
-            lbl.Text = "截图热键（单键，不使用组合键）：";
+            lbl.Text = "Capture hotkey (single key, no modifiers):";
             lbl.Location = new Point(20, 20);
             lbl.AutoSize = true;
             Controls.Add(lbl);
@@ -1019,12 +1019,12 @@ namespace IDShot
             cb.SelectedItem = current;
             Controls.Add(cb);
             ok = new Button();
-            ok.Text = "确定";
+            ok.Text = "OK";
             ok.Location = new Point(130, 100);
             ok.DialogResult = DialogResult.OK;
             Controls.Add(ok);
             cancel = new Button();
-            cancel.Text = "取消";
+            cancel.Text = "Cancel";
             cancel.Location = new Point(220, 100);
             cancel.DialogResult = DialogResult.Cancel;
             Controls.Add(cancel);
@@ -1072,7 +1072,7 @@ namespace IDShot
                 Rectangle? sel = RegionSelector.SelectRegion();
                 if (!sel.HasValue)
                 {
-                    MessageBox.Show("没有框选到有效区域，请重新框选。", "IDShot", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show("No valid area was selected. Please select again.", "IDShot", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     continue;
                 }
                 Rectangle r = sel.Value;
@@ -1098,17 +1098,17 @@ namespace IDShot
                     Paths.Log("preview failed: " + ex.Message);
                 }
                 string info = string.Format(
-                    "已选定区域：X={0}, Y={1}, 宽={2}, 高={3}\n试识别姓名：{4}\n\n点击【确定】保存设置；点击【取消】重新框选。",
+                    "Selected area: X={0}, Y={1}, W={2}, H={3}\nName preview: {4}\n\nClick OK to save; click Cancel to select again.",
                     r.X, r.Y, r.Width, r.Height,
-                    string.IsNullOrEmpty(previewName) ? "未识别（以后将保存为 待确认_时间戳.png）" : previewName);
-                var dr = MessageBox.Show(info, "确认截图区域", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
+                    string.IsNullOrEmpty(previewName) ? "Not recognized (files will be saved as Unconfirmed_yyyyMMdd_HHmmss.png)" : previewName);
+                var dr = MessageBox.Show(info, "Confirm capture area", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
                 try { if (previewPath != null && File.Exists(previewPath)) File.Delete(previewPath); } catch { }
                 if (dr != DialogResult.OK) continue;
 
                 var cfg = new AppConfig();
                 var tpl = new TemplateProfile();
                 tpl.Id = "default";
-                tpl.Title = "默认模板";
+                tpl.Title = "Default";
                 tpl.X = r.X; tpl.Y = r.Y; tpl.W = r.Width; tpl.H = r.Height;
                 cfg.Templates.Add(tpl);
                 cfg.ActiveTemplate = "default";
@@ -1120,7 +1120,7 @@ namespace IDShot
         {
             public SetupForm()
             {
-                Text = "IDShot - 首次设置";
+                Text = "IDShot - First-time Setup";
                 FormBorderStyle = FormBorderStyle.FixedDialog;
                 StartPosition = FormStartPosition.CenterScreen;
                 MaximizeBox = false;
@@ -1129,28 +1129,28 @@ namespace IDShot
                 ClientSize = new Size(520, 250);
                 Font = new Font("Microsoft YaHei UI", 10F);
                 var title = new Label();
-                title.Text = "欢迎使用 IDShot";
+                title.Text = "Welcome to IDShot";
                 title.Font = new Font("Microsoft YaHei UI", 14F, FontStyle.Bold);
                 title.Location = new Point(24, 20);
                 title.AutoSize = true;
                 Controls.Add(title);
                 var body = new Label();
-                body.Text = "第 1 步：点击【开始框选】，按住鼠标左键拖出需要截取的区域，松开鼠标即可。\r\n\r\n"
-                    + "· 框选时屏幕不会变暗，只有一圈细边框。\r\n"
-                    + "· 以后可以随时在托盘图标右键菜单里【重新框选截图区域】。";
+                body.Text = "Step 1: Click [Start Selection], then hold the left mouse button and drag over the area to capture.\r\n\r\n"
+                    + "· The screen does not dim; only a thin green border is shown.\r\n"
+                    + "· You can re-select the area later from the tray icon menu (Re-select capture area).";
                 body.Location = new Point(24, 66);
                 body.Size = new Size(470, 120);
                 Controls.Add(body);
                 var btnStart = new Button();
-                btnStart.Text = "开始框选";
-                btnStart.Location = new Point(330, 195);
-                btnStart.Size = new Size(80, 32);
+                btnStart.Text = "Start Selection";
+                btnStart.Location = new Point(300, 195);
+                btnStart.Size = new Size(120, 32);
                 btnStart.DialogResult = DialogResult.OK;
                 Controls.Add(btnStart);
                 var btnExit = new Button();
-                btnExit.Text = "退出";
-                btnExit.Location = new Point(420, 195);
-                btnExit.Size = new Size(76, 32);
+                btnExit.Text = "Exit";
+                btnExit.Location = new Point(430, 195);
+                btnExit.Size = new Size(72, 32);
                 btnExit.DialogResult = DialogResult.Cancel;
                 Controls.Add(btnExit);
                 AcceptButton = btnStart;
@@ -1167,8 +1167,8 @@ namespace IDShot
             string exe = Application.ExecutablePath;
             string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             string programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
-            CreateOne(Path.Combine(desktop, "IDShot 截图.lnk"), exe);
-            try { CreateOne(Path.Combine(programs, "IDShot 截图.lnk"), exe); } catch { }
+            CreateOne(Path.Combine(desktop, "IDShot.lnk"), exe);
+            try { CreateOne(Path.Combine(programs, "IDShot.lnk"), exe); } catch { }
         }
 
         public static void CreateOne(string lnkPath, string exe)
@@ -1181,7 +1181,7 @@ namespace IDShot
             sct.InvokeMember("TargetPath", BindingFlags.SetProperty, null, sc, new object[] { exe });
             sct.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, sc, new object[] { Path.GetDirectoryName(exe) });
             sct.InvokeMember("IconLocation", BindingFlags.SetProperty, null, sc, new object[] { exe + ",0" });
-            sct.InvokeMember("Description", BindingFlags.SetProperty, null, sc, new object[] { "IDShot：一键截取固定区域并按识别结果命名" });
+            sct.InvokeMember("Description", BindingFlags.SetProperty, null, sc, new object[] { "IDShot: one-click fixed-region capture, named by recognized text" });
             sct.InvokeMember("Save", BindingFlags.InvokeMethod, null, sc, null);
         }
     }
@@ -1292,15 +1292,15 @@ namespace IDShot
             notify.Text = "IDShot";
             menu = new ContextMenuStrip();
 
-            itemCapture = new ToolStripMenuItem("立即截图  (" + cfg.Hotkey + ")");
+            itemCapture = new ToolStripMenuItem("Capture Now  (" + cfg.Hotkey + ")");
             itemCapture.Click += delegate { DoCapture(); };
             menu.Items.Add(itemCapture);
 
-            var itemReselect = new ToolStripMenuItem("重新框选截图区域…");
+            var itemReselect = new ToolStripMenuItem("Re-select capture area...");
             itemReselect.Click += delegate { DoReselect(); };
             menu.Items.Add(itemReselect);
 
-            itemSound = new ToolStripMenuItem("提示音");
+            itemSound = new ToolStripMenuItem("Sound");
             itemSound.CheckOnClick = false;
             itemSound.Checked = cfg.SoundEnabled;
             itemSound.Click += delegate
@@ -1311,13 +1311,13 @@ namespace IDShot
             };
             menu.Items.Add(itemSound);
 
-            var itemSettings = new ToolStripMenuItem("设置热键…");
+            var itemSettings = new ToolStripMenuItem("Hotkey Settings...");
             itemSettings.Click += delegate { DoSettings(); };
             menu.Items.Add(itemSettings);
 
             menu.Items.Add(new ToolStripSeparator());
 
-            var itemOpen = new ToolStripMenuItem("打开截图文件夹");
+            var itemOpen = new ToolStripMenuItem("Open Screenshots Folder");
             itemOpen.Click += delegate
             {
                 try
@@ -1330,14 +1330,14 @@ namespace IDShot
             };
             menu.Items.Add(itemOpen);
 
-            var itemExit = new ToolStripMenuItem("退出");
+            var itemExit = new ToolStripMenuItem("Exit");
             itemExit.Click += delegate { Shutdown(); };
             menu.Items.Add(itemExit);
 
             // 多模板菜单
             if (cfg.Templates != null && cfg.Templates.Count > 1)
             {
-                var itemTpl = new ToolStripMenuItem("切换模板");
+                var itemTpl = new ToolStripMenuItem("Switch Template");
                 foreach (var t in cfg.Templates)
                 {
                     var ti = new ToolStripMenuItem(t.Title);
@@ -1370,7 +1370,7 @@ namespace IDShot
             if (!hotkeyOk)
             {
                 Paths.Log("hotkey register failed: " + cfg.Hotkey);
-                try { notify.ShowBalloonTip(3000, "IDShot", "热键 " + cfg.Hotkey + " 被其他程序占用，仍可点击图标截图；可在右键菜单【设置热键】里更换。", ToolTipIcon.Warning); } catch { }
+                try { notify.ShowBalloonTip(3000, "IDShot", "Hotkey " + cfg.Hotkey + " is already used by another program. You can still capture by clicking the icon, or choose another key in Hotkey Settings.", ToolTipIcon.Warning); } catch { }
             }
         }
 
@@ -1387,7 +1387,7 @@ namespace IDShot
                 bool ok = Native.RegisterHotKey(form.Handle, 1, 0, newVk);
                 if (!ok)
                 {
-                    MessageBox.Show("热键 " + newKey + " 注册失败（可能被其他程序占用），已恢复原来的热键。", "IDShot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show("Failed to register hotkey " + newKey + " (it may be in use). The previous hotkey was restored.", "IDShot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     hotkeyOk = Native.RegisterHotKey(form.Handle, 1, 0, hotkeyVk);
                 }
                 else
@@ -1395,7 +1395,7 @@ namespace IDShot
                     cfg.Hotkey = newKey;
                     hotkeyVk = newVk;
                     hotkeyOk = true;
-                    itemCapture.Text = "立即截图  (" + newKey + ")";
+                    itemCapture.Text = "Capture Now  (" + newKey + ")";
                     try { ConfigStore.Save(cfg); } catch { }
                 }
             }
@@ -1415,7 +1415,7 @@ namespace IDShot
                 tpl.X = r.X; tpl.Y = r.Y; tpl.W = r.Width; tpl.H = r.Height;
                 try { ConfigStore.Save(cfg); } catch { }
                 CaptureEngine.FlashFrame(r);
-                try { notify.ShowBalloonTip(2000, "IDShot", string.Format("截图区域已更新：{0} × {1}", r.Width, r.Height), ToolTipIcon.Info); } catch { }
+                try { notify.ShowBalloonTip(2000, "IDShot", string.Format("Capture area updated: {0} x {1}", r.Width, r.Height), ToolTipIcon.Info); } catch { }
                 Paths.Log(string.Format("region updated ({0},{1},{2},{3})", r.X, r.Y, r.Width, r.Height));
             }
             finally { busy = false; }
@@ -1431,7 +1431,7 @@ namespace IDShot
                 string path = CaptureEngine.CaptureOnce(cfg, tpl, worker, true);
                 if (path == null)
                 {
-                    try { notify.ShowBalloonTip(2500, "IDShot", "截图失败：区域可能超出屏幕，请右键托盘图标重新框选。", ToolTipIcon.Error); } catch { }
+                    try { notify.ShowBalloonTip(2500, "IDShot", "Capture failed: the area may be outside the screen. Right-click the tray icon to re-select.", ToolTipIcon.Error); } catch { }
                 }
             }
             catch (Exception ex)
@@ -1526,7 +1526,7 @@ namespace IDShot
             {
                 try
                 {
-                    MessageBox.Show("警告，禁止当前路径启动。", "IDShot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show("Warning: launching from this path is not allowed.", "IDShot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
                 catch { }
                 Environment.ExitCode = 4;
@@ -1593,12 +1593,12 @@ namespace IDShot
                     try
                     {
                         MessageBox.Show(
-                            "未检测到系统中文 OCR 组件（Windows.Media.Ocr 缺少 zh-Hans-CN 中文识别语言包）。\r\n\r\n"
-                            + "程序仍可正常截图，但无法识别姓名，文件会保存为“待确认_时间戳.png”。\r\n\r\n"
-                            + "请以管理员身份执行以下命令离线安装语言包（先把 OCR 语言包解压/放到 D:\\ocrpkg）：\r\n"
+                            "Chinese OCR is not available (Windows.Media.Ocr lacks the zh-Hans-CN OCR language pack).\r\n\r\n"
+                            + "The app can still capture screenshots, but names cannot be recognized; files will be saved as Unconfirmed_yyyyMMdd_HHmmss.png.\r\n\r\n"
+                            + "Install the language pack offline as administrator (place the OCR .cab files in D:\\ocrpkg first):\r\n"
                             + "DISM /Online /Add-Capability /CapabilityName:Language.OCR~~~zh-CN~0.0.1.0 /Source:D:\\ocrpkg /LimitAccess\r\n\r\n"
-                            + "安装完成后重启本程序。",
-                            "IDShot - 缺少系统 OCR 语言包", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            + "Restart IDShot after installation.",
+                            "IDShot - Missing OCR Language Pack", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     }
                     catch { }
                 }
@@ -1609,14 +1609,14 @@ namespace IDShot
                     if (cfg == null) return;
                     ConfigStore.Save(cfg);
                     try { Shortcuts.CreateAll(); } catch (Exception ex) { Paths.Log("shortcut error: " + ex.Message); }
-                    string msg = "设置完成！\r\n\r\n"
-                        + "桌面和开始菜单已创建快捷方式「IDShot 截图」。\r\n"
-                        + "请右键桌面快捷方式 →【固定到任务栏】，之后点一下图标或按 " + cfg.Hotkey + " 即可截图。\r\n\r\n"
-                        + "· 文件名自动使用识别出的姓名\r\n"
-                        + "· 重名自动加 _2、_3\r\n"
-                        + "· 认不出姓名时保存为 待确认_时间戳.png\r\n"
-                        + "· 提示音可在托盘图标右键菜单里开关";
-                    MessageBox.Show(msg, "IDShot - 设置完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    string msg = "Setup complete!\r\n\r\n"
+                        + "A shortcut \"IDShot\" has been created on the Desktop and in the Start Menu.\r\n"
+                        + "Right-click the desktop shortcut and choose Pin to taskbar. Then click the icon or press " + cfg.Hotkey + " to capture.\r\n\r\n"
+                        + "· Files are named after the recognized name\r\n"
+                        + "· Duplicate names get _2, _3 ...\r\n"
+                        + "· Unrecognized results are saved as Unconfirmed_yyyyMMdd_HHmmss.png\r\n"
+                        + "· Sound can be toggled from the tray icon menu";
+                    MessageBox.Show(msg, "IDShot - Setup Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     var ctx0 = new TrayApp(cfg, worker, false);
                     Application.Run(ctx0);
                 }
@@ -1630,7 +1630,7 @@ namespace IDShot
             catch (Exception ex)
             {
                 Paths.Log("fatal: " + ex.ToString());
-                try { MessageBox.Show("IDShot 启动失败：\r\n" + ex.Message, "IDShot", MessageBoxButtons.OK, MessageBoxIcon.Error); } catch { }
+                try { MessageBox.Show("IDShot failed to start:\r\n" + ex.Message, "IDShot", MessageBoxButtons.OK, MessageBoxIcon.Error); } catch { }
             }
             finally
             {

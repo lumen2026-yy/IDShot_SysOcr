@@ -1,9 +1,9 @@
 # IDShot
 
-固定区域一键截图，离线 OCR 提取画面中的姓名并命名保存的 Windows 小工具。
+固定区域一键截图，离线 OCR 提取画面中的姓名并命名保存的 Windows 小工具。**运行界面为全英文（English UI）**。
 
 - 点任务栏/托盘图标或按单键热键 → 截取预设区域 → 识别姓名 → 保存为 `姓名.png`
-- 重名自动递增 `_2`、`_3`；识别失败保存为 `待确认_yyyyMMdd_HHmmss.png`
+- 重名自动递增 `_2`、`_3`；识别失败保存为 `Unconfirmed_yyyyMMdd_HHmmss.png`
 - 纯离线、免安装；截图不改动画面内容（水印原样保留）
 
 ## 两个版本
@@ -11,7 +11,7 @@
 | | 标准版 `IDShot/` | 系统 OCR 版 `IDShot_SysOCR/` |
 |---|---|---|
 | OCR 引擎 | RapidOCR（PaddleOCR 模型 ONNX）+ 便携 Python 3.13 | 系统 `Windows.Media.Ocr`（WinRT 反射调用） |
-| 体积 | 约 315MB（`ocr/`） | 单个 exe，约 45KB |
+| 体积 | 约 315MB（`ocr/`） | 单个 exe，约 48KB |
 | 耗时（热身后） | 约 0.5~0.9 秒 | 约 0.03~0.2 秒（水印重试约 0.3 秒） |
 | 依赖 | 无 | 系统需有 `zh-Hans-CN` OCR 语言包 |
 | 水印容错 | 检测模型对斜向水印较稳 | 失败后灰度二值化（阈值 135/110）重试 |
@@ -20,12 +20,12 @@
 
 ## 功能
 
-- **首次向导**：框选区域（只有绿色细边框 + 提示条，无遮罩）→ 预览试识别 → 确认；保存配置并创建快捷方式「IDShot 截图」。
-- **托盘菜单**：立即截图 / 重新框选 / 提示音开关 / 设置热键（默认 `F9`，单键）/ 打开截图文件夹 / 退出；配置多模板时出现「切换模板」。
+- **首次向导**：框选区域（只有绿色细边框 + 提示条，无遮罩）→ 预览试识别 → 确认；保存配置并创建快捷方式「IDShot」。
+- **托盘菜单**：Capture Now (F9) / Re-select capture area... / Sound / Hotkey Settings... / Open Screenshots Folder / Exit；配置多模板时出现 Switch Template。
 - **二次启动**：程序已在后台时再次运行，仅发送截图信号后退出。
 - **数据位置**：`%LocalAppData%\IDShot\config.json` 与 `idshot.log`；截图默认保存到桌面（`SaveDir` 可改）。
-- **桌面路径拦截（仅系统 OCR 版）**：`IDShot.exe` 任意参数、`env_check.ps1`、`环境检测.cmd` 只要位于系统桌面目录，或路径含 `Desktop` / `桌面` 目录段，即拒绝启动。exe 弹窗「警告，禁止当前路径启动。」后退出（退出码 4），不读配置、不写日志、不落任何文件；脚本打印同句后退出（退出码 1）。快捷方式不受限。
-- **环境检测（仅系统 OCR 版）**：`环境检测.cmd` 检测系统版本、架构与 OCR 语言包状态；缺失时给出应下载的 cab 文件名与 DISM 安装命令，并在同目录写入 `环境检测报告.txt`。
+- **桌面路径拦截（仅系统 OCR 版）**：`IDShot.exe` 任意参数、`env_check.ps1`、`环境检测.cmd` 只要位于系统桌面目录，或路径含 `Desktop` / `桌面` 目录段，即拒绝启动。exe 弹窗 `Warning: launching from this path is not allowed.` 后退出（退出码 4），不读配置、不写日志、不落任何文件；脚本打印同句后退出（退出码 1）。快捷方式不受限。
+- **环境检测（仅系统 OCR 版）**：`环境检测.cmd` 检测系统版本、架构与 OCR 语言包状态；缺失时给出应下载的 cab 文件名与 DISM 安装命令，并在同目录写入 `env_check_report.txt`。
 
 ## 目录结构
 
@@ -89,18 +89,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File source\build_sysocr.ps1  # �
   "SaveDir": "",
   "ActiveTemplate": "default",
   "Templates": [
-    { "Id": "default", "Title": "默认模板", "X": 80, "Y": 40, "W": 760, "H": 912 }
+    { "Id": "default", "Title": "Default", "X": 80, "Y": 40, "W": 760, "H": 912 }
   ]
 }
 ```
 
-- `X/Y/W/H` 为物理像素；`SaveDir` 为空保存到桌面；`Templates` 追加条目后托盘自动出现「切换模板」。
+- `X/Y/W/H` 为物理像素；`SaveDir` 为空保存到桌面；`Templates` 追加条目后托盘自动出现 Switch Template。
 
 ## 测试与限制
 
 - 开发环境 Windows 11（build 26200，缩放 200%，已装中文 OCR 语言包）；Win10 实机需自测。
 - 合成卡片版式样本（张伟 / 李思远 / 阿依古丽·艾力 / 带水印王芳 / 陈建国 / 周敏 / 空白图）识别与命名通过；斜向数字/字母水印在系统 OCR 版经二值化重试后全部正确。
-- 水印不做图像修复；极端重水印可能识别失败 → `待确认_时间戳.png`。
+- 水印不做图像修复；极端重水印可能识别失败 → `Unconfirmed_yyyyMMdd_HHmmss.png`。
 - 框选的 Esc / 右键取消已实现，自动化未能验证，需人工确认。
 - 「固定到任务栏」需手动一次（Windows 限制）。
 - 两版共用同名互斥量与配置目录，同机不要同时常驻。
