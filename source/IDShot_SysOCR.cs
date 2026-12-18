@@ -470,6 +470,148 @@ namespace IDShot
         }
     }
 
+    // 截图反馈动画：细线 + 呼吸光晕 + 四角取景框 + 顶部/底部流光扫过，约 0.46 秒缓动（独立线程，不阻塞截图/OCR）
+    static class CaptureFx
+    {
+        private static int playing = 0;
+
+        private class FxStrip
+        {
+            public Form Form;
+            public Rectangle BaseRect;
+            public double MaxOpacity;
+            public double GlowFactor;
+            public int Dx, Dy;
+            public int SweepDir; // 0=静止, 1=沿顶边向右, 2=沿底边向右
+        }
+
+        public static void Play(Rectangle r, Color color)
+        {
+            if (r.Width < 4 || r.Height < 4) return;
+            if (Interlocked.CompareExchange(ref playing, 1, 0) != 0) return;
+            try
+            {
+                var th = new Thread(delegate() { Run(r, color); });
+                th.IsBackground = true;
+                th.SetApartmentState(ApartmentState.STA);
+                th.Start();
+            }
+            catch { Interlocked.Exchange(ref playing, 0); }
+        }
+
+        private static void Run(Rectangle r, Color color)
+        {
+            var forms = new List<NoActivateForm>();
+            var strips = new List<FxStrip>();
+            try
+            {
+                int L = r.Left, T = r.Top, R = r.Right, B = r.Bottom;
+                int halo = 12, glowOff = 6;
+                int borderT = 2;
+                // 外圈呼吸光晕
+                Add(strips, forms, color, new Rectangle(L - glowOff, T - glowOff, r.Width + glowOff * 2, halo), 0.30, 1.0, 0, 0, 0);
+                Add(strips, forms, color, new Rectangle(L - glowOff, B + glowOff - halo, r.Width + glowOff * 2, halo), 0.30, 1.0, 0, 0, 0);
+                Add(strips, forms, color, new Rectangle(L - glowOff, T - glowOff, halo, r.Height + glowOff * 2), 0.30, 1.0, 0, 0, 0);
+                Add(strips, forms, color, new Rectangle(R + glowOff - halo, T - glowOff, halo, r.Height + glowOff * 2), 0.30, 1.0, 0, 0, 0);
+                // 细描边
+                Add(strips, forms, color, new Rectangle(L - 1, T - 1, r.Width + 2, borderT), 0.55, 0.0, 0, 0, 0);
+                Add(strips, forms, color, new Rectangle(L - 1, B - borderT + 1, r.Width + 2, borderT), 0.55, 0.0, 0, 0, 0);
+                Add(strips, forms, color, new Rectangle(L - 1, T - 1, borderT, r.Height + 2), 0.55, 0.0, 0, 0, 0);
+                Add(strips, forms, color, new Rectangle(R - borderT + 1, T - 1, borderT, r.Height + 2), 0.55, 0.0, 0, 0, 0);
+                // 四角取景框（位于区域外侧 8px，向内滑入归位）
+                int arm = Math.Min(38, Math.Max(16, Math.Min(r.Width, r.Height) / 5));
+                int armT = 4, off = 8;
+                Add(strips, forms, color, new Rectangle(L - off, T - off, arm, armT), 1.0, 0.0, 1, 1, 0);
+                Add(strips, forms, color, new Rectangle(L - off, T - off, armT, arm), 1.0, 0.0, 1, 1, 0);
+                Add(strips, forms, color, new Rectangle(R + off - arm, T - off, arm, armT), 1.0, 0.0, -1, 1, 0);
+                Add(strips, forms, color, new Rectangle(R + off - armT, T - off, armT, arm), 1.0, 0.0, -1, 1, 0);
+                Add(strips, forms, color, new Rectangle(L - off, B + off - armT, arm, armT), 1.0, 0.0, 1, -1, 0);
+                Add(strips, forms, color, new Rectangle(L - off, B + off - arm, armT, arm), 1.0, 0.0, 1, -1, 0);
+                Add(strips, forms, color, new Rectangle(R + off - arm, B + off - armT, arm, armT), 1.0, 0.0, -1, -1, 0);
+                Add(strips, forms, color, new Rectangle(R + off - armT, B + off - arm, armT, arm), 1.0, 0.0, -1, -1, 0);
+                // 顶部 / 底部流光
+                int sweepLen = Math.Max(56, Math.Min(r.Width / 3, 140));
+                Color sweepColor = Color.FromArgb(255, 235, 225);
+                Add(strips, forms, sweepColor, new Rectangle(L, T - 1, sweepLen, 2), 0.95, 0.0, 0, 0, 1);
+                Add(strips, forms, sweepColor, new Rectangle(L, B - 1, sweepLen, 2), 0.95, 0.0, 0, 0, 2);
+
+                foreach (var f in forms) { f.ShowInTaskbar = false; f.Opacity = 0; f.Show(); }
+                Application.DoEvents();
+                var sw = Stopwatch.StartNew();
+                const double duration = 460.0;
+                while (true)
+                {
+                    double ms = sw.Elapsed.TotalMilliseconds;
+                    double t = Math.Min(1.0, ms / duration);
+                    double intro = Math.Min(1.0, t / 0.26);
+                    double introE = 1.0 - Math.Pow(1.0 - intro, 3);
+                    double outro = t <= 0.62 ? 0.0 : (t - 0.62) / 0.38;
+                    double outroE = outro < 0.5 ? 2 * outro * outro : 1.0 - Math.Pow(-2 * outro + 2, 2) / 2.0;
+                    double vis = introE * (1.0 - outroE);
+                    double slide = 14.0 * (1.0 - introE) + 4.0 * outroE;
+                    double breath = (t > 0.24 && t < 0.72) ? Math.Sin((t - 0.24) / 0.48 * Math.PI) : 0.0;
+                    double sweepP = Math.Max(0.0, Math.Min(1.0, (t - 0.04) / 0.58));
+                    double sweepE = sweepP < 0.5 ? 2 * sweepP * sweepP : 1.0 - Math.Pow(-2 * sweepP + 2, 2) / 2.0;
+                    double sweepA = (t > 0.04 && t < 0.66) ? Math.Sin(sweepP * Math.PI) : 0.0;
+                    foreach (var it in strips)
+                    {
+                        double op;
+                        if (it.SweepDir > 0)
+                        {
+                            op = it.MaxOpacity * sweepA * (1.0 - outroE);
+                            int sx = L + (int)Math.Round((r.Width - it.BaseRect.Width) * sweepE);
+                            int sy = it.SweepDir == 1 ? (T - 1) : (B - 1);
+                            it.Form.Bounds = new Rectangle(sx, sy, it.BaseRect.Width, it.BaseRect.Height);
+                        }
+                        else
+                        {
+                            op = it.MaxOpacity * vis;
+                            if (it.GlowFactor > 0) op *= (1.0 + 0.45 * breath);
+                            if (it.Dx != 0 || it.Dy != 0)
+                            {
+                                int sx = (int)Math.Round(it.Dx * slide);
+                                int sy = (int)Math.Round(it.Dy * slide);
+                                it.Form.Bounds = new Rectangle(it.BaseRect.X + sx, it.BaseRect.Y + sy, it.BaseRect.Width, it.BaseRect.Height);
+                            }
+                        }
+                        if (op < 0) op = 0; if (op > 1) op = 1;
+                        try { it.Form.Opacity = op; } catch { }
+                    }
+                    if (t >= 1.0) break;
+                    Thread.Sleep(12);
+                }
+            }
+            catch { }
+            finally
+            {
+                foreach (var f in forms) { try { f.Close(); f.Dispose(); } catch { } }
+                Interlocked.Exchange(ref playing, 0);
+            }
+        }
+
+        private static void Add(List<FxStrip> strips, List<NoActivateForm> forms, Color color, Rectangle rect, double maxOpacity, double glowFactor, int dx, int dy, int sweepDir)
+        {
+            if (rect.Width <= 0 || rect.Height <= 0) return;
+            var f = new NoActivateForm();
+            f.FormBorderStyle = FormBorderStyle.None;
+            f.StartPosition = FormStartPosition.Manual;
+            f.ShowInTaskbar = false;
+            f.TopMost = true;
+            f.BackColor = color;
+            f.Bounds = rect;
+            var it = new FxStrip();
+            it.Form = f;
+            it.BaseRect = rect;
+            it.MaxOpacity = maxOpacity;
+            it.GlowFactor = glowFactor;
+            it.Dx = dx;
+            it.Dy = dy;
+            it.SweepDir = sweepDir;
+            forms.Add(f);
+            strips.Add(it);
+        }
+    }
+
     // 截图、反馈与保存
     static class CaptureEngine
     {
@@ -488,18 +630,7 @@ namespace IDShot
 
         public static void FlashFrame(Rectangle r)
         {
-            try
-            {
-                using (var overlay = new FrameOverlay(Color.FromArgb(230, 30, 30), 2))
-                {
-                    overlay.ShowFrame(r, null);
-                    Application.DoEvents();
-                    Thread.Sleep(260);
-                    overlay.HideAll();
-                    Application.DoEvents();
-                }
-            }
-            catch { }
+            try { CaptureFx.Play(r, Color.FromArgb(230, 30, 30)); } catch { }
         }
 
         public static Rectangle GetRoiPixelRect(TemplateProfile tpl, int w, int h)

@@ -85,7 +85,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File source\build_sysocr.ps1  # �
 
 ## 运行行为摘要
 
-- 界面文案全英文；首次设置为两步：先框整体截图区域，再直接在屏幕上框文本区域；OCR 仅识别文本区域（内部补齐白边并放大），直接用识别出的文本命名，无任何标签解析逻辑；截图反馈框线为红色细线（2px），框选过程仍为绿色细线（3px）；快捷方式名 `IDShot.lnk`；未识别文件保存为 `Unconfirmed_yyyyMMdd_HHmmss.png`。
+- 界面文案全英文；首次设置为两步：先框整体截图区域，再直接在屏幕上框文本区域；OCR 仅识别文本区域（内部补齐白边并放大），直接用识别出的文本命名，无任何标签解析逻辑；截图反馈为约 0.46 秒的红色细线动画（四角取景框 + 柔和光晕 + 顶/底流光扫过，独立线程播放，不阻塞截图与 OCR）；框选过程为绿色细线（3px）；快捷方式名 `IDShot.lnk`；未识别文件保存为 `Unconfirmed_yyyyMMdd_HHmmss.png`。
 - 程序图标由 `source\app.ico` 嵌入 exe，资源管理器、托盘、窗口与快捷方式共用同一图标。
 - 桌面路径拦截（仅系统 OCR 版）：`IDShot.exe` 任意参数、`env_check.ps1`、`env_check.cmd` 所在路径位于系统桌面目录，或任意一级目录名为 `Desktop` / `桌面`，即拒绝启动——exe 弹窗（Error 图标，标题 `IDShot - Illegal Path`）`ILLEGAL PATH - Launching from this path is disabled.` 后退出（退出码 4），不读配置、不写日志；脚本以红色打印同句后退出（退出码 1）。快捷方式不受限，截图输出到桌面不受影响。
 - 环境检测脚本输出英文，并在同目录写出 `env_check_report.txt`。

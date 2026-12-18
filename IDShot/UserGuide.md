@@ -24,7 +24,7 @@ Keep the whole folder together when copying it to another computer (for example 
 ## Daily use
 
 - Click the taskbar / tray icon, or press the hotkey (default `F9`), to capture the selected area immediately.
-- During a capture the border flashes red and a sound plays (the sound can be switched off in the tray menu).
+- During a capture a short red frame animation plays (corner brackets, soft glow and a light sweep, about 0.5 s) and a sound plays (the sound can be switched off in the tray menu).
 - Saved files: `Name.png`. If a file with that name already exists, `_2`, `_3`, ... is appended.
 - If no name is recognized, the file is saved as `Unconfirmed_yyyyMMdd_HHmmss.png`.
 - Screenshots are saved to the Desktop by default. The picture is saved as captured, including any watermark.
